@@ -1,0 +1,19 @@
+{
+  "_captured_at": "2026-12-30T05:35:43.724763Z",
+  "_captured_run_id": "r_313c9ef59278455a852f7be4f156247e",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "Zarchiwizowano plik 20151001s1.xlsx",
+    "Zarchiwizowano plik 20151003s1.xlsx",
+    "NOTE: Deleting LAB6.CONTENT (memtype=DATA)."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}

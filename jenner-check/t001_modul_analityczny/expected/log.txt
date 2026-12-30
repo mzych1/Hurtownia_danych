@@ -1,0 +1,550 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2
+3          /* Lab6.dataStore is produced by the feeding module from the xlsx files;
+4             a few sample rows with the same columns stand in for it here */
+5          libname Lab6 ".";
+NOTE: Libref LAB6 was successfully assigned as follows:
+      Engine:        PARQUET
+      Physical Name: /tmp/work/r_3976c78a120547c1b0bc831d563879c4
+6          data Lab6.dataStore;
+7          	input Data godzina Sklep_id produkt_id ilosc;
+8          	datalines;
+21         ;
+22         run;
+
+NOTE: The data set LAB6.DATASTORE has 12 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+23
+24         /* Zawartość: Moduł analityczny */
+25         /* Autor: Magdalena Zych */
+26
+27         libname Lab8 ".";
+NOTE: Libref LAB8 refers to the same physical library as LAB6.
+NOTE: Libref LAB8 was successfully assigned as follows:
+      Engine:        PARQUET
+      Physical Name: /tmp/work/r_3976c78a120547c1b0bc831d563879c4
+28
+29         /* ----------------tworzenie potrzebnych zbiorow------------------------------------- */
+30         data Lab8.dataCopy;
+31         	set Lab6.dataStore;
+32         run;
+
+NOTE: There were 12 observations read from the data set LAB6.DATASTORE.
+NOTE: The data set LAB8.DATACOPY has 12 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+33
+34          /* zmienna przedPol=1 gdy towar został sprzedany przed poludniem lub 0 gdy zostal sprzedany popoludniu */
+35         /* dodanie do zbioru Lab8.dataCopy zmiennej najpozniejszaData */
+36         data Lab8.dataCopy;
+37         	set Lab8.dataCopy;
+38         	if godzina < 43200 then pora = 'przed poludniem';
+39         	else pora = 'po poludniu';
+40         	najpozniejszaData = Data;
+41         run;
+
+NOTE: There were 12 observations read from the data set LAB8.DATACOPY.
+NOTE: The data set LAB8.DATACOPY has 12 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+42
+43         /* zapisanie w zbiorze Lab8.najpozniejsza najpozniejszej daty znajdujacej sie w zbiorze Lab8.dataCopy */
+44         proc means data = Lab8.dataCopy max noprint;
+45         	var data;
+46         	output out = Lab8.najpozniejsza(drop=_type_ _freq_) max= ;
+47         run;
+NOTE: There were 12 observations read from the data set LAB8.DATACOPY.
+NOTE: The data set LAB8.NAJPOZNIEJSZA has 1 observations and 1 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+48
+49         /* nadanie wartosci zmiennej najpozniejszaData */
+50         proc sql;
+51         	update Lab8.dataCopy
+52         	set najpozniejszaData = (select Data from Lab8.najpozniejsza);
+NOTE: 12 row(s) updated in Lab8.dataCopy.
+53         quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+54
+55         /* stworzenie zbioru w ktorym beda przechowywane informacje tylko z ostatniego dnia - najpozniejsza data w zbiorze Lab8.dataCopy */
+56         data Lab8.lastDay;
+57         	set Lab8.dataCopy;
+58         	if data ne najpozniejszaData then delete;
+59         run;
+
+NOTE: There were 12 observations read from the data set LAB8.DATACOPY.
+NOTE: The data set LAB8.LASTDAY has 4 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+60
+61         /* --------------------generowanie statystyk------------------------------- */
+62         /* Liczba produktów sprzedanych w poszczególne dni */
+63         /* statystyka zapisana w zbiorze Lab8.analiza1*/
+64         proc means data = Lab8.dataCopy sum noprint;
+65         	var ilosc;
+66         	output out = Lab8.analiza1(drop=_type_ _freq_) sum= ;
+67         	class data;
+68         run;
+NOTE: There were 12 observations read from the data set LAB8.DATACOPY.
+NOTE: The data set LAB8.ANALIZA1 has 4 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+69
+70         data Lab8.analiza1;
+71         	set Lab8.analiza1;
+72         	if data = '.' then delete;
+73         run;
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      72:12
+
+NOTE: There were 4 observations read from the data set LAB8.ANALIZA1.
+NOTE: The data set LAB8.ANALIZA1 has 3 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+74
+75         /* Liczba produktów sprzedanych w ostatnim dniu (bierzemy pod uwagę najpóźniejszą datę znajdującą się
+76            w zbiorze Lab6.dataStore) w zależności od sklepu */
+77         /* statystyka zapisana w zbiorze Lab8.analiza2*/
+78         proc means data = Lab8.lastDay sum noprint;
+79         	var ilosc;
+80         	output out = Lab8.analiza2(drop=_type_ _freq_) sum= ;
+81         	class sklep_id;
+82         run;
+NOTE: There were 4 observations read from the data set LAB8.LASTDAY.
+NOTE: The data set LAB8.ANALIZA2 has 4 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+83
+84         data Lab8.analiza2;
+85         	set Lab8.analiza2;
+86         	if sklep_id = '.' then delete;
+87         run;
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      86:16
+
+NOTE: There were 4 observations read from the data set LAB8.ANALIZA2.
+NOTE: The data set LAB8.ANALIZA2 has 3 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+88
+89         /* Liczba produktów sprzedanych w poszczególne dni w poszczególnych sklepach */
+90         /* statystyka zapisana w zbiorze Lab8.analiza3*/
+91         proc means data = Lab8.dataCopy sum noprint;
+92         	var ilosc;
+93         	output out = Lab8.analiza3(drop=_type_ _freq_) sum= ;
+94         	class Data sklep_id;
+95         run;
+NOTE: There were 12 observations read from the data set LAB8.DATACOPY.
+NOTE: The data set LAB8.ANALIZA3 has 14 observations and 3 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+96
+97         data Lab8.analiza3;
+98         	set Lab8.analiza3;
+99         	if data = '.' or sklep_id = '.' then delete;
+100        run;
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      99:12   99:30
+
+NOTE: There were 14 observations read from the data set LAB8.ANALIZA3.
+NOTE: The data set LAB8.ANALIZA3 has 7 observations and 3 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+101
+102        /* Liczba produktów sprzedanych przed południem i po południu */
+103        /* statystyka zapisana w zbiorze Lab8.analiza4*/
+104        proc means data = Lab8.dataCopy sum noprint;
+105        	var ilosc;
+106        	output out = Lab8.analiza4(drop=_type_ _freq_) sum= ;
+107        	class pora;
+108        run;
+NOTE: There were 12 observations read from the data set LAB8.DATACOPY.
+NOTE: The data set LAB8.ANALIZA4 has 3 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+109
+110        data Lab8.analiza4;
+111        	set Lab8.analiza4;
+112        	if pora = '' then delete;
+113        run;
+
+NOTE: There were 3 observations read from the data set LAB8.ANALIZA4.
+NOTE: The data set LAB8.ANALIZA4 has 2 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+114
+115        /* Liczba produktów sprzedanych przed południem i po południu w zależności od sklepu */
+116        /* statystyka zapisana w zbiorze Lab8.analiza5*/
+117        proc means data = Lab8.dataCopy sum noprint;
+118        	var ilosc;
+119        	output out = Lab8.analiza5(drop=_type_ _freq_) sum= ;
+120        	class sklep_id pora;
+121        run;
+NOTE: There were 12 observations read from the data set LAB8.DATACOPY.
+NOTE: The data set LAB8.ANALIZA5 has 12 observations and 3 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+122
+123        data Lab8.analiza5;
+124        	set Lab8.analiza5;
+125        	if sklep_id = '.' or pora = '' then delete;
+126        run;
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      125:16
+
+NOTE: There were 12 observations read from the data set LAB8.ANALIZA5.
+NOTE: The data set LAB8.ANALIZA5 has 6 observations and 3 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+127
+128        /* Liczba produktów sprzedanych przed południem i po południu w ostatnim dniu */
+129        /* statystyka zapisana w zbiorze Lab8.analiza6*/
+130        proc means data = Lab8.lastDay sum noprint;
+131        	var ilosc;
+132        	output out = Lab8.analiza6(drop=_type_ _freq_) sum= ;
+133        	class pora;
+134        run;
+NOTE: There were 4 observations read from the data set LAB8.LASTDAY.
+NOTE: The data set LAB8.ANALIZA6 has 3 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+135
+136        data Lab8.analiza6;
+137        	set Lab8.analiza6;
+138        	if pora = '' then delete;
+139        run;
+
+NOTE: There were 3 observations read from the data set LAB8.ANALIZA6.
+NOTE: The data set LAB8.ANALIZA6 has 2 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+140
+141        /* Liczba sprzedanych produktów o danym id */
+142        /* statystyka zapisana w zbiorze Lab8.analiza7*/
+143        proc means data = Lab8.dataCopy sum noprint;
+144        	var ilosc;
+145        	output out = Lab8.analiza7(drop=_type_ _freq_) sum= ;
+146        	class produkt_id;
+147        run;
+NOTE: There were 12 observations read from the data set LAB8.DATACOPY.
+NOTE: The data set LAB8.ANALIZA7 has 4 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+148
+149        data Lab8.analiza7;
+150        	set Lab8.analiza7;
+151        	if produkt_id = '.' then delete;
+152        run;
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      151:18
+
+NOTE: There were 4 observations read from the data set LAB8.ANALIZA7.
+NOTE: The data set LAB8.ANALIZA7 has 3 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+153
+154        /* Liczba sprzedanych produktów o danym id w zależności od sklepu */
+155        /* statystyka zapisana w zbiorze Lab8.analiza8*/
+156        proc means data = Lab8.dataCopy sum noprint;
+157        	var ilosc;
+158        	output out = Lab8.analiza8(drop=_type_ _freq_) sum= ;
+159        	class produkt_id sklep_id;
+160        run;
+NOTE: There were 12 observations read from the data set LAB8.DATACOPY.
+NOTE: The data set LAB8.ANALIZA8 has 14 observations and 3 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+161
+162        data Lab8.analiza8;
+163        	set Lab8.analiza8;
+164        	if produkt_id = '.' or sklep_id = '.' then delete;
+165        run;
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      164:18   164:36
+
+NOTE: There were 14 observations read from the data set LAB8.ANALIZA8.
+NOTE: The data set LAB8.ANALIZA8 has 7 observations and 3 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+166
+167        /* Liczba produktów o danym id sprzedanych w ostatnim dniu */
+168        /* statystyka zapisana w zbiorze Lab8.analiza9*/
+169        proc means data = Lab8.lastDay sum noprint;
+170        	var ilosc;
+171        	output out = Lab8.analiza9(drop=_type_ _freq_) sum= ;
+172        	class produkt_id;
+173        run;
+NOTE: There were 4 observations read from the data set LAB8.LASTDAY.
+NOTE: The data set LAB8.ANALIZA9 has 4 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+174
+175        data Lab8.analiza9;
+176        	set Lab8.analiza9;
+177        	if produkt_id = '.' then delete;
+178        run;
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      177:18
+
+NOTE: There were 4 observations read from the data set LAB8.ANALIZA9.
+NOTE: The data set LAB8.ANALIZA9 has 3 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+179
+180        /* Liczba produktów o danym id sprzedanych w ostatnim dniu w zależności od sklepu */
+181        /* statystyka zapisana w zbiorze Lab8.analiza10*/
+182        proc means data = Lab8.lastDay sum noprint;
+183        	var ilosc;
+184        	output out = Lab8.analiza10(drop=_type_ _freq_) sum= ;
+185        	class produkt_id sklep_id;
+186        run;
+NOTE: There were 4 observations read from the data set LAB8.LASTDAY.
+NOTE: The data set LAB8.ANALIZA10 has 11 observations and 3 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+187
+188        data Lab8.analiza10;
+189        	set Lab8.analiza10;
+190        	if produkt_id = '.' or sklep_id = '.' then delete;
+191        run;
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      190:18   190:36
+
+NOTE: There were 11 observations read from the data set LAB8.ANALIZA10.
+NOTE: The data set LAB8.ANALIZA10 has 4 observations and 3 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+192
+193        /* Liczba sprzedanych produktów w zależności od sklepu */
+194        /* statystyka zapisana w zbiorze Lab8.analiza11*/
+195        proc means data = Lab8.dataCopy sum noprint;
+196        	var ilosc;
+197        	output out = Lab8.analiza11(drop=_type_ _freq_) sum= ;
+198        	class sklep_id;
+199        run;
+NOTE: There were 12 observations read from the data set LAB8.DATACOPY.
+NOTE: The data set LAB8.ANALIZA11 has 4 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+200
+201        data Lab8.analiza11;
+202        	set Lab8.analiza11;
+203        	if sklep_id = '.' then delete;
+204        run;
+NOTE: Character values have been converted to numeric values at the places given by: (Line):(Column).
+      203:16
+
+NOTE: There were 4 observations read from the data set LAB8.ANALIZA11.
+NOTE: The data set LAB8.ANALIZA11 has 3 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+205
+206        /* --------------------generowanie histogramów i wykresow------------------------------- */
+207
+208        title 'Liczba produktów sprzedanych w poszczególne dni';
+209        proc sgplot data = Lab8.analiza1;
+210        	vbar Data/response=Ilosc dataskin=pressed;
+211        run;
+NOTE: Listing image output written to ./ods_output/sgplot.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.09 seconds
+      cpu time            0.09 seconds
+      
+
+212
+213        title 'Liczba produktów sprzedanych w ostatnim dniu w zależności od sklepu';
+214        proc sgplot data = Lab8.analiza2;
+215        	vbar Sklep_id/response=Ilosc dataskin=pressed;
+216        run;
+NOTE: Listing image output written to ./ods_output/sgplot1.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.06 seconds
+      cpu time            0.06 seconds
+      
+
+217
+218        title 'Liczba sprzedanych produktów w poszczególnych sklepach w zależności od daty';
+219        proc sgplot data = Lab8.analiza3;
+220        	vbar Data/response=Ilosc group=Sklep_id groupdisplay=cluster dataskin=pressed;
+221        run;
+NOTE: Listing image output written to ./ods_output/sgplot2.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.11 seconds
+      cpu time            0.11 seconds
+      
+
+222
+223        title 'Liczba produktów sprzedanych po południu i przed południem';
+224        proc sgplot data = Lab8.analiza4;
+225        	vbar pora/response=Ilosc dataskin=pressed;
+226        run;
+NOTE: Listing image output written to ./ods_output/sgplot3.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.08 seconds
+      cpu time            0.08 seconds
+      
+
+227
+228        title 'Liczba produktów sprzedanych po południu i przed południem w zależności od sklepu';
+229        proc sgplot data = Lab8.analiza5;
+230        	vbar Sklep_id/response=Ilosc group=pora groupdisplay=cluster dataskin=pressed;
+231        run;
+NOTE: Listing image output written to ./ods_output/sgplot4.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.11 seconds
+      cpu time            0.11 seconds
+      
+
+232
+233        title 'Liczba produktów sprzedanych po południu i przed południem w ostatnim dniu';
+234        proc sgplot data = Lab8.analiza6;
+235        	vbar pora/response=Ilosc dataskin=pressed;
+236        run;
+NOTE: Listing image output written to ./ods_output/sgplot5.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.07 seconds
+      cpu time            0.07 seconds
+      
+
+237
+238        title 'Liczba sprzedanych produktów w zależności od id';
+239        proc sgplot data = Lab8.analiza7;
+240        	vbar produkt_id/response=Ilosc dataskin=pressed;
+241        run;
+NOTE: Listing image output written to ./ods_output/sgplot6.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.06 seconds
+      cpu time            0.06 seconds
+      
+
+242
+243        title 'Liczba produktów sprzedanych w danym sklepie zależności od id produktu';
+244        proc sgplot data = Lab8.analiza8;
+245        	vbar produkt_id/response=Ilosc group=sklep_id groupdisplay=cluster dataskin=pressed;
+246        run;
+NOTE: Listing image output written to ./ods_output/sgplot7.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.10 seconds
+      cpu time            0.10 seconds
+      
+
+247
+248        title 'Liczba produktów sprzedanych w ostatnim dniu w zależności od id';
+249        proc sgplot data = Lab8.analiza9;
+250        	vbar produkt_id/response=Ilosc dataskin=pressed;
+251        run;
+NOTE: Listing image output written to ./ods_output/sgplot8.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.07 seconds
+      cpu time            0.07 seconds
+      
+
+252
+253        title 'Liczba produktów sprzedanych w ostatnim dniu w danym sklepie w zależności od id produktu';
+254        proc sgplot data = Lab8.analiza10;
+255        	vbar produkt_id/response=Ilosc group=sklep_id groupdisplay=cluster dataskin=pressed;
+256        run;
+NOTE: Listing image output written to ./ods_output/sgplot9.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.07 seconds
+      cpu time            0.07 seconds
+      
+
+257
+258        title 'Liczba sprzedanych produktów w zależności od sklepu';
+259        proc sgplot data = Lab8.analiza11;
+260        	vbar sklep_id/response=Ilosc dataskin=pressed;
+261        run;
+NOTE: Listing image output written to ./ods_output/sgplot10.svg.
+NOTE: PROCEDURE SGPLOT used (Total process time):
+      real time           0.07 seconds
+      cpu time            0.07 seconds
+      
+

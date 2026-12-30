@@ -1,0 +1,7 @@
+{
+  "bundle": "t002_zasilanie_walidacja",
+  "source_file": "modul zasilania hurtowni.sas",
+  "source_blob_sha": "069a6b3c10a3769be354206691840b53fbd2a390",
+  "source_commit": "e3f62164fc077e70a533e457a74dfcf95c2159f8",
+  "notes": "Validation and archiving half of the feeding module (steps from 'usuniecie ze zbioru content pustych obserwacji' to the end, minus the two proc import steps); sample Lab6.content/produkty/files/archivedFiles tables in autoexec replace the xlsx imports; script.sas lines are the author's, unchanged"
+}
