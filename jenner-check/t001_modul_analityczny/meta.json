@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_modul_analityczny",
+  "source_file": "modul analityczny.sas",
+  "source_blob_sha": "3f375ef90da7ee5150378797b7d4d3d52de048aa",
+  "source_commit": "e3f62164fc077e70a533e457a74dfcf95c2159f8",
+  "notes": "Analytical module (11 PROC MEANS aggregates + 11 PROC SGPLOT bar charts); sample Lab6.dataStore (12 rows) built in autoexec; only change to the script is the lab8 libname path pointing at the working directory"
+}

@@ -1,0 +1,470 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2
+3          /* The feeding module imports the daily xlsx files and spisProduktow.xlsx
+4             before this point; small tables with the same columns stand in for the
+5             imported results, so the validation and archiving steps below run as written */
+6          libname Lab6 ".";
+NOTE: Libref LAB6 was successfully assigned as follows:
+      Engine:        PARQUET
+      Physical Name: /tmp/work/r_313c9ef59278455a852f7be4f156247e
+7
+8          data Lab6.content;
+9          	length Data $8 Sklep_id $2 file $256;
+10         	input Data $ godzina Sklep_id $ produkt_id ilosc file $;
+11         	datalines;
+19         ;
+20         run;
+
+NOTE: The data set LAB6.CONTENT has 7 observations and 6 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+21
+22         data Lab6.produkty;
+23         	input id nazwa $;
+24         	datalines;
+28         ;
+29         run;
+
+NOTE: The data set LAB6.PRODUKTY has 3 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+30
+31         data Lab6.files;
+32         	length fileName $256 fullDirectory $256;
+33         	input fileName $ fullDirectory $;
+34         	alreadyArchived = 0;
+35         	successfullyRead = 0;
+36         	blad_data = 0;
+37         	blad_produkt_id = 0;
+38         	blad_ilosc = 0;
+39         	blad_id_sklepu = 0;
+40         	datalines;
+44         ;
+45         run;
+
+NOTE: The data set LAB6.FILES has 3 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+46
+47         data Lab6.archivedFiles;
+48         	length fileName $256 fullDirectory $256;
+49         	input fileName $ fullDirectory $;
+50         	isArchived = 2;
+51         	fileName = cats('"', fileName);
+52         	fileName = cats(fileName, '"');
+53         	fullDirectory = cats('"', fullDirectory, '"');
+54         	datalines;
+58         ;
+59         run;
+
+NOTE: The data set LAB6.ARCHIVEDFILES has 3 observations and 3 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+60
+61         /* scratch table that the module deletes at the end of a real run */
+62         data Lab6.wczytaneDane;
+63         	set Lab6.content;
+64         run;
+
+NOTE: There were 7 observations read from the data set LAB6.CONTENT.
+NOTE: The data set LAB6.WCZYTANEDANE has 7 observations and 6 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+65
+66         /* usuniecie ze zbioru content pustych obserwacji */
+67         data Lab6.content;
+68         	set Lab6.content;
+69         	if Data = "." then delete;
+70         	error = 0;
+71         	existingProductId = 0;
+72         run;
+
+NOTE: There were 7 observations read from the data set LAB6.CONTENT.
+NOTE: The data set LAB6.CONTENT has 7 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+73
+74         /* oznaczenie w zbiorze Lab6.content produktow ktorych id znajduje sie w zbiorze dostepnych produktow Lab6.produkty */
+75         /* jesli id produktu istnieje to existingProductId=1, w p.p. existingProductId=0 */
+76         data Lab6.produkty;
+77         	set Lab6.produkty;
+78         	call execute('
+79         		proc sql;
+80         			UPDATE Lab6.content tab
+81            			SET existingProductId = 1
+82         			where tab.produkt_id = '||id||';
+83         		quit;
+84         		');
+85         run;
+1         +		proc sql;			UPDATE Lab6.content tab     			SET existingProductId = 1			where tab.produkt_id =          101;		quit;
+2         +		proc sql;			UPDATE Lab6.content tab     			SET existingProductId = 1			where tab.produkt_id =          102;		quit;
+3         +		proc sql;			UPDATE Lab6.content tab     			SET existingProductId = 1			where tab.produkt_id =          103;		quit;
+NOTE: Numeric values have been converted to character values at the places given by: (Line):(Column).
+      82:30
+
+NOTE: There were 3 observations read from the data set LAB6.PRODUKTY.
+NOTE: The data set LAB6.PRODUKTY has 3 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: 3 row(s) updated in Lab6.content.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: 2 row(s) updated in Lab6.content.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: 2 row(s) updated in Lab6.content.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+86
+87         /* dodanie cudzyslowia dla zmiennej file w zbiorze Lab6.content */
+88         data Lab6.content;
+89         	set Lab6.content;
+90         	file = cats('"', file);
+91         	file = cats(file, '"');
+92         run;
+
+NOTE: There were 7 observations read from the data set LAB6.CONTENT.
+NOTE: The data set LAB6.CONTENT has 7 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+93
+94         /* sprawdzanie poprawnosci wczytanych danych- zbior content, jesli dane sa bledne to wypisuje komunikat */
+95         /* i oznaczam to w zmiennej error=1, gdy dane poprawne to error=0 */
+96         data Lab6.content;
+97         	set Lab6.content;
+98
+99         	/* data niezgodna z nazwa pliku */
+100        	if Data NE  substr(file, 2, 8) then do;
+101        		put 'BLAD (plik: ' file ') - data niezgodna z nazwa pliku: " ' Data '"';
+102        		error = 1;
+103        		call execute('
+104        						proc sql;
+105        						UPDATE Lab6.files t
+106           						SET blad_data = 1
+107         						where t.fileName = '||file||';
+108        						quit;
+109        			');
+110        	end;
+111
+112        	/* nieistniejace id_produktu*/
+113        	if existingProductId = 0 then do;
+114        		put 'BLAD (plik: ' file ') - nieistniejace id produktu: " 'produkt_id'"';
+115        		error = 1;
+116        		call execute('
+117        						proc sql;
+118        						UPDATE Lab6.files t
+119           						SET blad_produkt_id = 1
+120         						where t.fileName = '||file||';
+121        						quit;
+122        			');
+123        	end;
+124
+125        	/* niepoprawna (niedodatnia) ilosc */
+126        	if ilosc < 1 then do;
+127        		put 'BLAD (plik: ' file ') - niepoprawna (niedodatnia) ilosc: " 'Ilosc'"';
+128        		error = 1;
+129        		call execute('
+130        						proc sql;
+131        						UPDATE Lab6.files t
+132           						SET blad_ilosc = 1
+133         						where t.fileName = '||file||';
+134        						quit;
+135        			');
+136        	end;
+137
+138        	/* podejrzanie duza ilosc */
+139        	if ilosc > 1000000 then do;
+140        		put 'BLAD (plik: ' file ') - podejrzanie duza ilosc: " 'Ilosc'"';
+141        		error = 1;
+142        		call execute('
+143        						proc sql;
+144        						UPDATE Lab6.files t
+145           						SET blad_ilosc = 1
+146         						where t.fileName = '||file||';
+147        						quit;
+148        			');
+149        	end;
+150
+151        	/* id sklepu niezgodne z nazwa pliku */
+152        	if Sklep_id NE  substr(file, 11, length(file)-16 ) then do;
+153        		put 'BLAD (plik: ' file ') - id sklepu niezgodne z nazwa pliku: " 'Sklep_id'"';
+154        		error = 1;
+155        		call execute('
+156        						proc sql;
+157        						UPDATE Lab6.files t
+158           						SET blad_id_sklepu = 1
+159         						where t.fileName = '||file||';
+160        						quit;
+161        			');
+162        	end;
+163        run;
+1         +						proc sql;						UPDATE Lab6.files t   						SET blad_ilosc = 1 						where t.fileName = "20151002s2.xlsx"                                                                                                                                                                                                                                               ;						quit;
+BLAD (plik: "20151002s2.xlsx" ) - niepoprawna (niedodatnia) ilosc: " 0 "
+
+NOTE: There were 7 observations read from the data set LAB6.CONTENT.
+NOTE: The data set LAB6.CONTENT has 7 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: 1 row(s) updated in Lab6.files.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+164
+165        /* usuniecie cudzyslowia ze zmiennej file w zbiorze Lab6.content */
+166        data Lab6.content;
+167        	set Lab6.content;
+168        	file = compress(file, '"');
+169        run;
+
+NOTE: There were 7 observations read from the data set LAB6.CONTENT.
+NOTE: The data set LAB6.CONTENT has 7 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+170
+171        /* dodanie w zbiorze Lab6.archivedFiles zmiennej invalidData oraz filename2 - nazwa pliku bez znakow "" */
+172        data Lab6.archivedFiles;
+173        	set Lab6.archivedFiles;
+174        	invalidData = 0;
+175        	filename2 = compress(filename, '"');
+176        run;
+
+NOTE: There were 3 observations read from the data set LAB6.ARCHIVEDFILES.
+NOTE: The data set LAB6.ARCHIVEDFILES has 3 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+177
+178        /* oznaczenie plikow czekajacych na archiwizacje ktore nie maja blednych danych przez invalidData=0, w p.p. invalidData > 0 */
+179        data Lab6.archivedFiles;
+180        	set Lab6.archivedFiles;
+181        	if isArchived = 2 then do;
+182        	call execute('
+183        		proc sql;
+184        			UPDATE Lab6.archivedFiles t
+185           			SET invalidData = (
+186        								select count(*)
+187        								from Lab6.content
+188        								where file = '||fileName||' and error > 0
+189         					  			)
+190         			where t.fileName2 = '||fileName||';
+191        		quit;
+192        		');
+193        	end;
+194        run;
+1         +		proc sql;			UPDATE Lab6.archivedFiles t   			SET invalidData = (								select count(*)								from Lab6.content								where file = "20151001s1.xlsx"                                                                                                                                                                                                                                                and error > 0 					  			) 			where t.fileName2 = "20151001s1.xlsx"                                                                                                                                                                                                                                               ;		quit;
+2         +		proc sql;			UPDATE Lab6.archivedFiles t   			SET invalidData = (								select count(*)								from Lab6.content								where file = "20151002s2.xlsx"                                                                                                                                                                                                                                                and error > 0 					  			) 			where t.fileName2 = "20151002s2.xlsx"                                                                                                                                                                                                                                               ;		quit;
+3         +		proc sql;			UPDATE Lab6.archivedFiles t   			SET invalidData = (								select count(*)								from Lab6.content								where file = "20151003s1.xlsx"                                                                                                                                                                                                                                                and error > 0 					  			) 			where t.fileName2 = "20151003s1.xlsx"                                                                                                                                                                                                                                               ;		quit;
+
+NOTE: There were 3 observations read from the data set LAB6.ARCHIVEDFILES.
+NOTE: The data set LAB6.ARCHIVEDFILES has 3 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: 1 row(s) updated in Lab6.archivedFiles.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+NOTE: 1 row(s) updated in Lab6.archivedFiles.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+NOTE: 1 row(s) updated in Lab6.archivedFiles.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.04 seconds
+      cpu time            0.04 seconds
+      
+
+195
+196        /* usuwanie danych ktore sa w plikach z blednymi danymi */
+197        data Lab6.archivedFiles;
+198        	set Lab6.archivedFiles;
+199        	if isArchived = 2 and invalidData > 0 then do;
+200        	call execute('
+201        		proc sql;
+202        			delete from Lab6.content
+203        			where file = '||fileName||';
+204        		quit;
+205        		');
+206        	end;
+207        run;
+1         +		proc sql;			delete from Lab6.content 			where file = "20151002s2.xlsx"                                                                                                                                                                                                                                               ;		quit;
+
+NOTE: There were 3 observations read from the data set LAB6.ARCHIVEDFILES.
+NOTE: The data set LAB6.ARCHIVEDFILES has 3 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+NOTE: 2 row(s) deleted from Lab6.content.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+208
+209
+210        /* usuniecie ze zbioru Lab6.archivedFiles plikow w ktorych byly bledne dane i nie zostana one zarchiwizowane */
+211        /* usuniecie znakow "" z fileName */
+212        data Lab6.archivedFiles;
+213        	set Lab6.archivedFiles;
+214        	if invalidData > 0 then delete;
+215        	fileName = compress(fileName, '"');
+216        run;
+
+NOTE: There were 3 observations read from the data set LAB6.ARCHIVEDFILES.
+NOTE: The data set LAB6.ARCHIVEDFILES has 2 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+217
+218        /* usuniecie pomocniczych zmiennych ze zbiory Lab6.content */
+219        data Lab6.content;
+220        	set Lab6.content;
+221        	drop file error existingProductId;
+222        run;
+
+NOTE: There were 5 observations read from the data set LAB6.CONTENT.
+NOTE: The data set LAB6.CONTENT has 5 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+223
+224        /* dodanie danych z plikow bez bledow do pliku ze wszytkimi zarchiwizowanymi danymi */
+225        proc append
+226        	base=Lab6.dataStore data=Lab6.content;
+227        run;
+NOTE: Appending LAB6.CONTENT to LAB6.DATASTORE.
+NOTE: BASE data set does not exist. DATA file is being copied to BASE file.
+NOTE: There were 5 observations read from the data set LAB6.CONTENT.
+NOTE: The data set LAB6.DATASTORE has 5 observations and 5 variables.
+NOTE: PROCEDURE APPEND used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+228
+229        /* wypisanie informacji o tym ktore pliki zostaly zarchiwizowane */
+230        data Lab6.archivedFiles;
+231        	set Lab6.archivedFiles;
+232        	if isArchived = 2 then do;
+233        		put 'Zarchiwizowano plik ' fileName;
+234        		call execute('
+235        						proc sql;
+236        						UPDATE Lab6.files t
+237           						SET successfullyRead = 1
+238         						where t.fullDirectory = '||fullDirectory||';
+239        						quit;
+240        			');
+241        	end;
+242        run;
+1         +						proc sql;						UPDATE Lab6.files t   						SET successfullyRead = 1 						where t.fullDirectory = "dane/20151001s1.xlsx"                                                                                                                                                                                                                                          ;						quit;
+2         +						proc sql;						UPDATE Lab6.files t   						SET successfullyRead = 1 						where t.fullDirectory = "dane/20151003s1.xlsx"                                                                                                                                                                                                                                          ;						quit;
+Zarchiwizowano plik 20151001s1.xlsx
+Zarchiwizowano plik 20151003s1.xlsx
+
+NOTE: There were 2 observations read from the data set LAB6.ARCHIVEDFILES.
+NOTE: The data set LAB6.ARCHIVEDFILES has 2 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: 1 row(s) updated in Lab6.files.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: 1 row(s) updated in Lab6.files.
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+243
+244        /* usuniecie pomocniczych zmiennych ze zbioru Lab6.archivdFiles */
+245        data Lab6.archivedFiles;
+246        	set Lab6.archivedFiles;
+247        	drop isArchived invalidData filename2;
+248        run;
+
+NOTE: There were 2 observations read from the data set LAB6.ARCHIVEDFILES.
+NOTE: The data set LAB6.ARCHIVEDFILES has 2 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+249
+250        /* usuniecie pomocniczych zbiorow */
+251        proc delete data = Lab6.content;
+252        run;
+NOTE: Deleting LAB6.CONTENT (memtype=DATA).
+NOTE: PROCEDURE DELETE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+253        proc delete data = Lab6.wczytaneDane;
+254        run;
+NOTE: Deleting LAB6.WCZYTANEDANE (memtype=DATA).
+NOTE: PROCEDURE DELETE used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
